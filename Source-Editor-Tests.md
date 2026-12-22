@@ -1,5 +1,22 @@
-# Text editor integration
+# Source editor checks
 
+## Standalone checks
+
+From the plugin root, run:
+
+```text
+dotnet run --project Tools/EditorSyntaxTests/EditorSyntaxTests.csproj -c Release
+```
+
+This checks the managed document, syntax/completion rules and background-job
+lifetime without launching Flax. Native-call stubs exercise scheduling and
+closure behavior; they do not prove native parsing or actual window timing.
+
+## Optional live integration
+
+The following PowerShell harness is a local development script, excluded from
+source control by the current ignore rules. It is not a required clone/build
+step. Use it only when available and when a live editor check is intended.
 Build the plugin, then run:
 
 ```powershell
@@ -15,7 +32,7 @@ metadata, inherited native blueprint members, assembly/high-level completion
 separation, lexical node output visibility, replacement ranges, comment handling,
 completion insertion, undo/redo, duplicate-window reuse and BOM/CRLF saving.
 
-The same test now covers the custom renderer: block-comment state propagation,
+The live test covers the custom renderer: block-comment state propagation,
 red event classification, separate C++/VASM syntax rules, cached unchanged lines,
 box and virtual-column edits through tabs, multicaret typing/deletion/paste,
 selection-aware undo, line movement, unindent and scrollbar dragging. A large

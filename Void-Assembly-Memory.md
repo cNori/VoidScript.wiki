@@ -50,7 +50,7 @@ struct Copy uses the same destination/source order with an explicit first this p
 
 In a call argument, `Type[rN]` refers to one typed value stored at address rN. It is
 not a count or a raw integer-to-object conversion. The register must contain a
-MemoryAddress; type, alignment and tracked allocation bounds are checked. Ordinary
+pointer; type, alignment and tracked allocation bounds are checked. Ordinary
 reference and const rules still apply. Passing the same graph storage twice preserves
 reference aliasing. Shared graph handles are borrowed for the invocation and changes
 to mutable handle references are committed back to their original storage.
@@ -61,3 +61,9 @@ with the declared type SizeOf and ordinary multiplication. `copy` remains memcpy
 it does not call lifecycle nodes or increment shared ownership counters. Array
 relocation transfers ownership and abandons the old storage without destroying the
 relocated wrappers. No source-level Move lifecycle node is added.
+
+Member operands such as `A.B` remain valid when `A` has declared storage and `B`
+is a field in its resolved layout. `load r0,A.B` reads at the address of A plus
+B's offset using B's type/width; `store r0,A.B` writes to the same location.
+A reference parameter aliases the caller's record. A by-value parameter uses its
+declared parameter copy. Neither case introduces an undeclared local field.

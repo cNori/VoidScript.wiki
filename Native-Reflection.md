@@ -51,6 +51,42 @@ lifecycle operations; and uses compiler witnesses for concrete template methods.
 Unsupported operations keep explicit reasons in metadata/reports. No imaginary
 call targets or runtime adapters are added to the language.
 
+Callable projection follows the native declaration:
+
+- Ordinary C++ functions become `node` declarations, including static functions.
+- Virtual functions remain `event` declarations in the companion method library
+  or native-class blueprint; native structs do not acquire virtual methods.
+- Public function-pointer fields/globals become callable `event` declarations.
+  The native bridge reads the pointer on every call, so replacing it takes effect.
+- An unambiguous instance `SetName(value)`/`GetName() const` pair (also lowercase
+  `setName`/`getName`) becomes a typed `Name` property. Getter result and setter
+  input must have the same projected type, including reference/const qualifiers.
+  Overloads, incompatible signatures and existing field/member names keep their
+  ordinary function declarations instead of inventing a conversion.
+
+Ordinary instance methods are declared inside the reflected struct with an
+explicit first `this` reference; `value.Method(...)` supplies it. Properties use
+`value.Name.get()` and `value.Name.set(...)`. External ordinary nodes retain a
+native call boundary and never inline as empty script functions. Raw C++ pointer
+to-member callbacks and unsupported callback signatures remain diagnosed in the
+projection report.
+
+Active C++ `typedef` and `using` declarations are projected as transparent
+single-base blueprint aliases. Only the branch selected by the captured compiler
+defines is used; generated source does not preserve inactive `#if` branches.
+Native template specializations prefer real active typedef names for their
+backing records and public signatures. For example, the current Flax build emits
+`Float2` native storage, `blueprint Vector2 : FlaxEngine.Float2 {}` and
+`blueprint Real : float {}`. Aliases preserve the underlying type identity, native
+layout and lifecycle; they do not allocate another object. Regenerate after
+changing build defines, including `USE_LARGE_WORLDS`.
+
+Public static value fields with supported copyable types are exposed through
+pure getter-only properties. `FlaxEngine.Color.YellowGreen.get()` reads the actual
+C++ value in both interpreter and generated C++. Readonly exposure does not turn
+a mutable C++ field into a compile-time constant. Private, unsupported and
+explicitly metadata-only fields remain unavailable for execution.
+
 `--lifetime-policy QualifiedName --lifetime-header Header.h` selects the native
 allocation/deletion/observation policy. Without a policy, C++14 over-aligned types
 keep their metadata and placement invocation, but allocation factories require
@@ -170,3 +206,45 @@ Referenced C++ enum definitions are generated as VoidScript enums even when thei
 Qualified constants such as `FlaxEngine.MouseButton.Left`, enum fields, return values and reference parameters use the same type through lowering, the interpreter and generated C++. Registers hold the enum's underlying integer representation. Native C++ storage retains the actual enum type.
 
 Run `Validation/RunNativeEnums.cmd` for focused headless regression checks in raw and optimized modes.
+Native constructors are `Make` factory nodes inside the reflected value struct,
+for example `FlaxEngine.Render2D.CustomData.Make()`. They return an instance of
+that struct. The generator does not create a same-named library for constructor
+storage. Libraries remain static scopes and are rejected as parameter, field,
+local or array element value types, including through transparent aliases.
+
+Generated properties have implemented getter/setter bodies. Native read helpers
+are real visible nodes, and getters forward their result with the declared
+Assign/Copy operation. `[External] get;` is not a valid implementation, and an
+implemented accessor's External mapping does not replace its visible body.
+
+## Native delegate events
+
+Callable function-pointer fields and native `Delegate<...>`/`Action` fields are
+exposed as `event` declarations. Delegate typedefs are resolved from the active
+compiler type, preserving their complete argument list, native enum identity,
+value structs, const references and writable references. Native object-pointer
+arguments cross the callback boundary as `pointer` values.
+
+For example, a window's closing delegate is exposed as:
+
+```voidscript
+event Closing(in FlaxEngine.ClosingReason arg0, in bool& arg1);
+node BindClosing(in Event callback);
+```
+
+The native-class blueprint supplies its receiver implicitly. Reflected value
+struct methods carry an explicit `this` reference. Bind a compatible library or
+graph handler node with `BindClosing(Handler)`. The compiler checks parameter
+count, type, direction, reference and reference constness against the native
+callback signature before lowering. Changing the handler's `bool&` updates the
+original native cancellation flag.
+
+Calling the event invokes the native delegate. Binding a handler adds it to the
+actual native multicast delegate; its storage is not treated as a raw function
+pointer. Module teardown revokes retained handlers before releasing their
+contexts, so later native notifications do not execute unloaded script code.
+
+`Tools/VEReflect/Tests/RunDelegates.cmd` covers generation, raw and optimized
+interpreter execution, generated C++ execution, struct/pointer/enum/reference
+arguments, incompatible callback rejection and interpreter callback revocation.
+It runs headlessly and does not create an editor or native window.

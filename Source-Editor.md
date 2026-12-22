@@ -170,3 +170,36 @@ The saved source remains positional: Slot.SetBounds(0.0f, 0.0f, 100.0f, 40.0f). 
 The innermost active call owns the hints. The current parameter is emphasized and advances after top-level commas; commas inside strings, arrays and nested calls do not advance it. Overloads show a label only where the matching signatures agree on its name. Output pins are not supplied as high-level call arguments and are not displayed as input labels.
 
 Hint widths participate in caret placement, mouse hit testing, horizontal scrolling and viewport clipping. Clicking a label maps to its argument; typing and undo operate on the original source. C++ and standalone assembly previews retain their existing layouts.
+
+
+## Window responsiveness and worker lifetime
+
+Opening a source window schedules instruction metadata and project symbol indexing
+on background workers. Project folder scanning and cache refresh do not run on the
+window thread. Refreshes cancel queued obsolete indexing work; cache access is
+serialized on the workers.
+
+Closing a source window cancels its queued analysis/compile jobs and releases the
+controls immediately. An already-running native call finishes against its source
+snapshot without referencing the closed window. Plugin unload drains these calls
+before unloading their native code; that wait belongs to plugin teardown, not tab
+closure.
+
+`Tools/EditorSyntaxTests` includes stalled native-call checks for nonblocking close,
+background folder scanning, safe unload and restart. It also reports managed
+loading/highlighting times for the standard library and generated declarations.
+These checks do not measure live Flax window timings.
+
+## Shutdown and hanging-process diagnosis
+
+Accepted main-window close and script reload stop new symbol/analysis/compiler jobs and cancel LLMLink accept/read operations before teardown starts. Window disposal saves recovery text before native workers are drained. Repeated window and pipe cleanup is safe. Running native code must finish before its DLL is unloaded; a timed wait does not force-unload it.
+
+The log records `VoidScript shutdown: begin/finished ...` for text windows/background work, LLMLink, content proxies and project settings. A drain taking more than five seconds reports its operation name, task ID, worker thread and elapsed time. `editor.status.backgroundJobs` also lists active jobs while the link is available.
+
+If a process has no windows but remains alive, preserve its log and capture a hang dump before terminating it. The last completed stage separates plugin cleanup from earlier Flax close/reload handling. These safeguards and isolated shutdown tests do not establish the cause of every historical ghost process; a live hang stack is still needed for a remaining stall.
+Native/source/instruction symbol indexing now crosses the worker interop boundary
+as a JSON string and constructs the managed symbol snapshots in C#. This avoids
+Flax custom-struct array marshalling during managed type recreation after reload.
+The change follows the crash dump from `FlaxEditor.exe.24112` in
+`VECodeTools.GetNativeSymbols`; that dump failed inside CLR type loading while the
+native binding returned `VECodeSymbol[]`. A live reload retest is still required.

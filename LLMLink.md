@@ -1,16 +1,47 @@
 # LLMLink
 
-Editor-side C++ interaction layer for VoidScript. It uses stdin/stdout and JSON
-messages, with no MCP SDK, socket or standard-library containers.
+Editor-side C++ interaction layer for VoidScript, with a standard stdio MCP client and a persistent live-editor JSON-RPC bridge.
 
-## Wire format
+
+## Connect from Codex
+
+Build `Source/VoidScriptEditor/LLMLink/Build.cmd`, then click **Tools > VoidScript: Start MCP Link** in Flax. Use Codex as the local MCP client:
+
+```toml
+[mcp_servers.voidscript]
+command = 'D:\FlaxProjects\FDOS\Plugins\VoidScript\Source\VoidScriptEditor\LLMLink\bin\LLMLink.exe'
+args = ['--mcp', '--endpoint', 'C:\Users\BlackBack\AppData\Local\VoidScript\LLMLink\active.json']
+startup_timeout_sec = 10
+tool_timeout_sec = 180
+```
+
+Restart/reload the client after configuration. The editor button starts the named-pipe service; Codex launches the stdio MCP client. There is no Python runtime dependency or public listener. The discovery file selects the most recently started project; check `voidscript_status` before editing. The pipe accepts only the current Windows user.
+
+The link stays active until the user stops it or Flax exits. Ordinary compilation does not stop it. Script reload cancels and drains active work before module teardown, then automatically restores the service. The client reconnects on its next request. A disconnected request may already have run: inspect before retrying a mutation. Native module replacement can reset unsaved document/debug state; reopen the source snapshot afterward. The bridge never launches extra editor instances.
+
+| MCP tool | Purpose |
+| --- | --- |
+| `voidscript_status` | Current project, play mode and compiler activity |
+| `voidscript_compile` | Compile `{source?,path?}` through the editor pipeline without executing it |
+| `voidscript_read_file` | Read `{path}` within the active project |
+| `voidscript_write_file` | Save `{path,source,expectedSource?}`; an existing file requires its exact previous contents |
+| `voidscript_methods` | Discover available JSON-RPC commands |
+| `voidscript_rpc` | Invoke an allowlisted source, graph, node or assembly command |
+
+`project.info` and `editor.status` return `isPlayMode`, `isCompilingScripts` (Flax's compilation), `sourceCompileJobs` (text-editor compilation), `rpcCompileJobs` and `isReloading`. These are snapshots sampled on editor update. A single pipe processes requests sequentially, so it cannot answer a status request while processing another request from that client.
+
+Use `source.open {source,path?}` or `graph.open {source,path?}` to establish an in-memory document, then inspect/edit and call `graph.generate {}` to obtain its current source. `source.generate {source}` is a stateless roundtrip. Supply a project-relative or absolute `path` to associate the document with an open text editor. Source edits and completed graph edits then refresh that editor on its UI thread, including highlighting and diagnostics. Reopening the same linked path replaces its previous snapshot. Caret, selections, scroll position and undo history are retained. Divergent unsaved edits are preserved and reported through `editor.status.documents[].externalConflict`. Edits remain unsaved until explicitly written. Save explicitly with the checked file tool. File writes use Flax's existing change/compile pipeline; compilation requests do not start play mode. Assembly execution is the limited scalar/debug path, not a game debugger.
+
+MCP mode uses unprefixed newline-delimited JSON on stdin/stdout; logs belong on stderr. It implements initialization, tools/list and tools/call. See the [MCP stdio transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) and [tools protocol](https://modelcontextprotocol.io/specification/2025-06-18/server/tools). The legacy prefix protocol below remains available when the executable is run without `--mcp`.
+
+## Legacy wire format
 
 One UTF-8 packet per line. Embedded newlines must be escaped inside JSON strings.
 The prefix spellings below are intentional:
 
 ```text
 VECommand:{"jsonrpc":"2.0","id":1,"method":"ping","params":{}}
-VERresponce:{"jsonrpc":"2.0","id":1,"result":{"protocol":"LLMLink","version":1}}
+VERresponce:{"jsonrpc":"2.0","id":1,"result":{"protocol":"LLMLink","version":2}}
 ```
 
 Request IDs may be numbers, strings or null. Requests without an ID are
@@ -80,15 +111,14 @@ name selects the node to build/call. Input expressions are strings; defaults fil
 unspecified inputs. These expressions are source fragments, not type-checked
 connections yet. Missing required inputs and stale instance pins fail generation.
 Output expressions/attributes are rejected until output-connection generation
-exists. Existing body statements remain source-backed; parsing them into call
-instances and graph connection lowering are separate pending work.
+exists. Existing body statements remain source-backed; the construction session does not reconstruct all source calls as editable instances.
+Compilation of source-backed bodies belongs to NodeLowerer.
 
 Run `python generator_test.py` to test these commands through a persistent process.
 The core uses a host-independent export macro so the editor module can link to
 the language module as well as build the standalone executable.
 
-Live editor manipulation and compiler execution still require further host
-commands and editor-thread integration. No live editor process is connected here.
+The live editor bridge supplies project compilation, checked file saves and status. Source/graph construction uses the same persistent GeneratorHost commands documented below.
 
 ## In-memory construction session
 
@@ -129,7 +159,7 @@ nested containers and implementation bodies are rejected with diagnostics.
 `graph.members` identifies these signatures as `event`. Run `interface_test.py`
 for the end-to-end interface checks.
 
-Structs contain fields only. Libraries contain fields and function declarations
+Structs contain fields, nonvirtual node/ASM functions, function-pointer events and properties. Libraries contain fields and function declarations
 (`node`, `asm`, `macro`, `event`), exposed in `LibraryDeclaration.Functions`.
 Properties and nested containers are rejected in structs/libraries. Enums contain
 enum fields only and record `UnderlyingType`. That type must be a fixed-size core
@@ -161,8 +191,7 @@ recovery. The stateless generator and transport checks remain in
 parsed source is searched by `FunctionLookup`; registering the same Source twice
 does not duplicate candidates. Non-global libraries require qualification.
 Private/protected functions are not imported as bare names. Qualified lookup in
-this tooling can still inspect private declarations; full caller access and
-lexical-scope checks belong to the pending body binder.
+this tooling can still inspect private declarations; this lookup endpoint is not a substitute for declaration/body validation during compilation.
 
 `node.resolve` accepts `source`, `declaration` and `arguments`, for example:
 
@@ -176,30 +205,34 @@ may be type strings (`"int"`, `"float"`, `"int[4]"`) or objects such as
 `{"type":"int","lvalue":true,"readonly":false}`. A mutable reference requires a
 writable lvalue; a const reference may accept a temporary. Exec inputs and output
 pins do not count as data arguments. Defaults can satisfy missing inputs, exact
-types beat Wildcard matches, and tied best matches are errors. No implicit numeric
-conversions or generic array-dimension inference are performed; shapes must match.
+types beat Wildcard matches, and tied best matches are errors. Compatibility and captured extents follow FunctionLookup; the tool does not invent
+implicit numeric conversions.
 
 The same optional `arguments` metadata selects overloads in `node.generate`,
 `node.build` and `graph.addNode`. Without it, a unique name can be selected, but
-multiple overloads are rejected rather than guessed. Expression strings in
-`inputs` are not currently type-inferred. Run `lookup_test.py` or the native
-`Tests/RunLookupTests.cmd` to verify lookup. Existing high-level bodies still need
-the binder to call this resolver; adding lookup does not implement that binder.
+multiple overloads are rejected rather than guessed. Expression strings supplied to construction commands are preserved source fragments;
+compile them to validate their actual uses. `lookup_test.py` is an optional protocol
+fixture. High-level compilation uses the same FunctionLookup through NodeLowerer.
 
 ## Assembly previews
 
-node.assembly previews a declaration; graph.assembly previews a persistent bound
-node graph and optional selected instance. Both return raw/optimized VASM, typed
-slots and instruction source maps. See Tests/Lowering.md for API and current
-binding limits. Run assembly_test.py after building this host.
+`node.assembly` accepts source, declaration and optional overload arguments and
+optimize flag. `graph.assembly` compiles the persistent document and may select an
+instance. Both delegate to NodeLowerer and return raw/optimized assembly, typed
+slots and source maps. A preview is not execution or a source round trip. See
+[the compiler pipeline](Compiler) for validation boundaries.
 
-`assembly.inlineAccessors` applies the native scalar accessor pass to compiled
-ASM bodies with explicit receiver/storage bindings. It returns assembly, source
-maps and an `inlined` count. See `Tests/Lowering.md` for arguments and fallback
-rules; `accessor_test.py` checks this API. This does not provide the pending native
-high-level binder. Property member metadata includes reference/const/array shape
-so tooling does not accidentally treat a reference return as a scalar copy.
+`assembly.inlineAccessors` runs AssemblyOptimizer::InlineAccessors on explicitly
+bound scalar accessor bodies. It requires actual receiver/storage bindings and
+reports the transformed assembly, source maps and inlined count. It does not
+introduce hidden source functions. The current request validation is in
+`Source/VoidScriptEditor/LLMLink/GeneratorHost.cpp`; the pass contract is in
+`Source/VoidScript/Core/ASM/Optimizer.h`.
 
 ## Shared source model
 
 The source.open, source.inspect, source.addDeclaration, source.addMember, source.readField and source.setField commands use the shared C++ source reader/builder. See [C++/C#/RPC source tools](Source-Tools).
+
+## Runtime backend status
+
+`runtime.status` returns a read-only snapshot of loaded VEInterpreter components in the current scenes. Each entry includes its source revision, pending native function, last error, and per-function native call / interpreter entry counters. Counters reset on a source swap. `nativeReady` means a compatible unit is loaded; increasing `nativeCalls` proves it actually executed. `preservedNative` identifies units retained across the swap. Functions inlined into a native parent do not dispatch separately. The snapshot is sampled on the editor thread; RPC reads never touch live scene objects from the pipe thread.

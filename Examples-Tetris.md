@@ -1,32 +1,42 @@
 # Tetris example
 
-The maintained source is Content/Examples/HL-Tetris.VoidScript, with the playable frontend in Content/Examples/HL-Tetris-Screen.VoidScript and scene Content/Examples/HL-Tetris.scene.
+The maintained source is `Content/Examples/HL-Tetris.VoidScript`, with the playable frontend in `Content/Examples/HL-Tetris-Screen.VoidScript` and scene `Content/Examples/HL-Tetris.scene`.
 
-## Gameplay library
+## Gameplay
 
-The high-level source implements seven-bag randomization, four-by-four pivot rotation with simple kicks (not SRS), collision, soft/hard drop, row compaction, scoring, pause/restart and a ghost snapshot. Buffer helpers and input state are ordinary VoidScript libraries, not imaginary TetrisHost/TetrisBuffer native functions.
+The game implements a seven-piece bag, four-by-four pivot rotation with simple kicks (not SRS), collision, soft/hard drop, row compaction, scoring, pause/restart and a ghost snapshot. HLTetrisGame owns the board and bag, with explicit Make, deep Copy and Destroy implementations. TetrisBuffer contains real typed-memory instructions; it has no external game helpers.
 
-The frontend owns an actual HLTetrisGame game graph field. Its Entry library constructs, updates, draws and destroys that instance. A library is static storage and does not stand in for the graph receiver. Flax runs this as a library; there is no ProgramEnttry marker.
+Both files include Standard.VoidScript. Math, pointer assignment, Branch, ForLoop, ForLoopWithBreak and While come from the standard library. Tetris has no private loop macros. Each branch/loop has explicit execution connections; ordinary helper nodes provide clear sequential stages.
 
-Typed memory holds the board and bag. Explicit Make/Destroy manage allocations. Snapshot data uses flat y*10+x indexing. Native rendering/input crosses the generated binding boundary, keeping gameplay compatible with the generic interpreter.
+The frontend owns an actual `HLTetrisGame game` graph field. Its Entry library constructs, updates, draws and destroys that instance. Flax runs this as a library, with GraphName set to Entry; there is no ProgramEnttry marker.
 
-## Play in Flax
+## Flax bindings
+
+Input uses generated `FlaxEngine.Input` nodes and `KeyboardKeys`. Drawing constructs native Rectangle/Color values in declared library storage, then calls generated Render2D nodes. Bitmap glyphs and decimal formatting live in VoidScript. The screen component supplies the rendering context; Screen.Width/Height report its current viewport dimensions.
+
+Regenerate the host bindings with `Tools/GenerateHostBindings.cmd <active Flax checkout>`. The generator reads compiler options from VoidScriptProject.VoidProject. The unexported CreateWindowSettings::TypeInitializer remains metadata-only.
+
+## Play
 
 Open the scene, press Play and focus the Game view.
 
 | Input | Action |
 | --- | --- |
-| Left / right | Move; initial repeat delay 0.18 s, then 0.07 s |
+| Left/right | Move; initial repeat delay 0.18 s, then 0.07 s |
 | Up | Rotate |
 | Down | Repeated soft drop |
 | Space | Hard drop |
 | P | Pause/resume |
 | R | Restart |
 
-The C++ screen component supplies the rendering context. The source frontend draws the board, ghost, next piece, HUD and overlays using reflected Screen calls. Use project source folders or explicit component source/library overrides to select the example; component paths depend on whether the plugin is hosted at project root or under Plugins/VoidScript.
+Scene paths are relative to the project root. When hosted as a plugin in another project, select the corresponding Plugins/VoidScript/Content paths in the screen component.
 
 ## Validation
 
-Tests/HLTetris/Run.cmd covers gameplay and emitted C++; Tests/ScreenTetris/Run.cmd reflects the screen API and compares recorded input/draw behavior across VM and native modes. The tests are local developer fixtures under the currently ignored Tests directory; they are not shipped executable APIs.
+`Validation/RunTetrisGame.cmd` checks movement, pause, hard drop, restart, line clearing/compaction, rendering snapshots and compatible live-state migration in debug/optimized instruction execution, plus emitted C++ execution. It also checks collection of independent semantic, attribute and function diagnostics. Parser errors stop dependent validation.
 
-Old manually expanded listings are historical regression fixtures, not the authoritative language reference. Put generated assembly/C++ in cache or test output, not beside authored Content source.
+`Validation/RunNativeEnums.cmd` checks exact enum identity and raw ASM calls through the generated native bridge. `Validation/RunFunctionJit.cmd` checks safe publication and native/interpreter state sharing.
+
+The live Flax test changed the background tint during one play session (revision 1 to 2) with the board intact. An unresolved Draw call was rejected while revision 2 kept rendering and gameplay continued. Restoring valid source installed revision 3 without restarting play. Test edits were removed.
+
+Generated assembly and C++ belong in Cache, not beside authored Content source.

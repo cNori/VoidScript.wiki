@@ -37,11 +37,29 @@ A diagnostic identifies the attribute's actual use site. Missing/excess argument
 
 Aliases such as `param`, `pin`, `node_declaration`, `node_instance` and `call` are accepted. Node declaration metadata does not automatically apply to node usages, and field targets do not include parameters or locals.
 
-## Standard schemas
+## Schema ownership
 
-`Content/Standard/Standard.VoidScript` declares the compiler/host schemas: `Asset`, `Savable`, `Export`, `ProgramEnttry`, `External`, `UseTemplate`, legacy `Namespace`/`Using`, generated `NativeCpp*`, `NativeCallback`, `BaseImplementation`, `ArrayStorage`, `RuntimeLayout` and `RuntimeField`.
+A tag declaration supplies metadata validation, not behavior. The library,
+compiler pass or host that reads the attribute owns its contract. Defining a tag
+does not make it a built-in language feature.
 
-Their implementations still belong to their consumers: for example, External controls native binding and Export controls retained APIs. Their parameter and placement contracts live in source. Custom editor attributes must likewise declare or import a tag. New namespace/import code uses `namespace` and `using`, not metadata.
+| Tags | Consumer / ownership |
+| --- | --- |
+| Asset, Savable | Optional reflection-based serialization in Content/Serialization/ScriptableAsset.VoidScript; absent from the core standard library |
+| Export, ProgramEnttry | Compiler entry/export selection |
+| External(Backend, Signature) | External-call binding contract; both arguments are required |
+| NativeCppType, NativeCppHeader, NativeCppConstructor, NativeCppCopyConstructor, NativeCppDestructor, BaseImplementation, NativeCallback | Native reflection, construction and callback bridges |
+| RuntimeLayout, RuntimeField | Generated lowered-layout descriptions |
+
+The compiler/backend contract schemas are currently supplied by Standard.VoidScript
+for compatibility with the default toolchain and generated native declarations.
+They are not general-purpose application metadata. Custom libraries declare their
+own tags alongside the implementation that consumes them.
+
+Asset and Savable are declared by the serialization library itself. Include that
+library in the compilation when using those tags or ScriptableAsset. Standard
+alone does not provide them; undeclared attributes remain errors. No compiler
+special case or automatic serializer import is added.
 
 Source tools expose tags through C++ `VE_SourceReflect.GetTag`, `GetField`, `GetAllowedTargets`, and C# `VESourceDocument.GetTagTargets`. SourceBuilder supports Tag declarations. Runtime type, field, event and parameter reflection retains attribute names, targets and argument source in both the interpreter and generated C++.
 

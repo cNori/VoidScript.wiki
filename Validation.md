@@ -2,6 +2,23 @@
 
 The maintained, reviewable fixture is `Validation/Language.VoidScript`. It contains substantial valid source for structs, blueprints, libraries, interfaces and graphs. Each behavior case has a comment describing its expected result. The corresponding explicit result table is `Validation/Cases.h`; expected values are never learned from generated output.
 
+## Current suite limitation
+
+The broad runner currently stops on the legacy `ValidationMeter.SetTriple` macro
+in Language.VoidScript: it has no explicit exec pins, which the current parser
+correctly rejects for a non-pure macro. This is a fixture/API mismatch, not a
+passing validation result. The C++ readability pass did not change that source or
+relax the rule. Use the focused runners below for their specific contracts while
+that fixture is reviewed.
+
+| Focused contract | Runner |
+| --- | --- |
+| Pin access, producer availability and exec links | Validation/RunExecFlow.cmd |
+| Literal shapes and scalar/array initializer compatibility | Validation/RunInitializerFormat.cmd, Validation/RunInitializerTypes.cmd |
+| Built-in pointer and memory/native parity | Validation/RunPointerType.cmd |
+| Native enum projection | Validation/RunNativeEnums.cmd |
+| Active graph destruction/recreation, alias lifetime and interpreter/C++ parity | Validation/RunCppStorage.cmd |
+
 ## Run
 
 From the plugin checkout on Windows:
@@ -54,19 +71,14 @@ These paths are relative to Validation. Extend the source and expectation table 
 
 Generated LanguageRaw/LanguageOptimized.VoidAssembly and LanguageAll/LanguageFull.cpp in Cache/Validation are available for inspection when a case fails.
 
-## UI layout, union storage and property cases
+## Union storage and property cases
 
-The runner also loads the maintained canvas layout and vector-property examples,
-`Validation/UILayout.VoidScript`, `Validation/Union.VoidScript` and
-`Validation/Swizzle.VoidScript`. These cover fixed/stretch/mixed anchors,
-resize/translation, anonymous union overlap/copy/defaults, mixed/multiple group
-layouts and distinct typed property accessors. Invalid fixtures reject global
+The runner loads Validation/Union.VoidScript and Validation/Swizzle.VoidScript.
+They cover anonymous union overlap/copy/defaults, mixed/multiple group layouts
+and distinct typed property accessors. The vector/property fixture is self-contained
+and has no UI framework or Flax math dependency. Invalid fixtures reject global
 unions, union properties, struct properties and writes to getter-only properties.
-
-Standalone UI tests mirror public fields extracted from generated Flax math source;
-they validate layout behavior rather than claiming native ABI execution. The actual
-Flax binding adapters are compiled separately by the plugin build.
 
 ## Attributes and assets
 
-Attribute fixtures cover required tag declarations, target distinctions, namespace lookup, count/type errors and exact use-site locations. Standard attribute schemas come from Standard.VoidScript. ScriptableAssets and BrushAssets exercise reflected snapshot/file persistence, text/binary modes, writable marked fields and atomic rejection. RuntimeReflection bindings are checked in from Tools/GenerateRuntimeReflection.cmd; rebuild them after changing ReflectionServices.h. The validation runner links these general services for both interpreter and generated C++.
+Attribute fixtures cover required tag declarations, target distinctions, namespace lookup, count/type errors and exact use-site locations. Standard attribute schemas come from Standard.VoidScript. ScriptableAssets exercises reflected snapshot/file persistence, text/binary modes, writable marked fields and atomic rejection. RuntimeReflection bindings are generated locally by Tools/GenerateRuntimeReflection.cmd and ignored by Git; regenerate them after changing ReflectionServices.h. The validation runner links these general services for both interpreter and generated C++.

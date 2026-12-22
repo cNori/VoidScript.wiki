@@ -6,13 +6,35 @@ Imported declarations are readonly in compilation/editor views. That policy stil
 
 ## Scalar APIs
 
-Standard wrappers use `struct int : const_int`, `struct bool : const_bool`, and the corresponding primitive representations. Make initializes outputs; Assign takes a mutable target reference. Arithmetic and conversion nodes are pure; assignment has execution flow.
+VoidAssembly defines the built-in storage types. `struct int`, `struct half`
+and the other standard scalar declarations provide methods for those types.
+They have the scalar's exact size and no extra `self` field.
 
 ```voidscript
-int.Assign(target, int.Add(target, 1));
-bool.Assign(fired, false);
+struct half
+{
+    asm Make()
+    {
+        move r0, 0.0h;
+        store r0, this;
+        ret;
+    }
+}
 ```
 
+A method body using `this` receives the caller's storage by reference. `Make`
+is an execution node, not a pure output factory. Static `half.Make(value)` and
+instance `value.Make()` calls initialize the same destination. Lowering may
+retain a scalar in a register where safe, or write its memory location, including
+a graph field. A whole-`this` register store is allowed only inside the matching
+built-in type implementation; ordinary structs write their fields or use typed
+copy. Pure instance methods receive readonly `this`.
+
+```voidscript
+local { int counter; }
+int.Make(counter);
+int.Assign(counter, int.Add(counter, 1));
+```
 The target must be writable storage of the resolved type. No hidden Type.Value.* namespace participates in lookup. Type members, including generated lifecycle operations, must be real declarations.
 
 ## Flow

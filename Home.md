@@ -4,6 +4,16 @@ VoidScript stores visual graphs as editable source. Its compiler resolves declar
 
 This wiki is the maintained documentation source. VoidScript syntax and Void Assembly instruction contracts have separate sections. A language rule does not imply that every target backend implements it; backend limitations are listed with the relevant feature.
 
+## Implementation status
+
+The interpreter and generated C++ are current execution backends. Direct x86,
+WebAssembly and GPU emission remain target designs. The compiler/runtime source
+map describes current ownership; the language pages define the intended source
+contracts. Known limitations belong on their feature pages.
+
+The previous UI implementation has been removed. See [UI status](UI); no
+replacement widget or layout API is currently provided.
+
 ## VoidScript
 
 - [Language and declarations](VoidScript): libraries, graphs, structs, enums and interfaces.
@@ -33,4 +43,4 @@ This wiki is the maintained documentation source. VoidScript syntax and Void Ass
 - [Windows and UI](UI); [Tetris example](Examples-Tetris).
 - [Language validation suite](Validation): runnable reviewed language fixtures.
 
-Start with [VoidScript](VoidScript) to write source, [Void Assembly](Void-Assembly) to implement ASM nodes, or [Development](Development) to work on the compiler.
+Start with [VoidScript](VoidScript) to write source, [Void Assembly](Void-Assembly) to implement ASM nodes, or [Development](Development) and the [source map](Source-Map) to work on the compiler.

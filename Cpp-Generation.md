@@ -48,7 +48,7 @@ Library fields become globals; there is no synthetic library singleton object. G
 
 ## External calls
 
-An external event must bind to actual reflected native metadata. An explicit C++ signature disambiguates a target but does not permit guessed conversions. Arrays, unresolved template extents, exec and Wildcard are not general external-call ABI contracts; use concrete supported records or MemoryAddress/count inputs.
+An external event must bind to actual reflected native metadata. An explicit C++ signature disambiguates a target but does not permit guessed conversions. Arrays, unresolved template extents, exec and Wildcard are not general external-call ABI contracts; use concrete supported records or pointer/count inputs.
 
 Native template declarations require reflection-supported concrete instantiation. They do not become unconstrained external VoidScript templates. See [native reflection](Native-Reflection).
 
@@ -63,14 +63,30 @@ optimization. Compiled modules own revocable callback contexts; graph callbacks
 borrow the receiver control rather than invoking user Copy. Destroyed receivers
 and unloaded modules leave inert delegates.
 
-The UI asset host calls `VEInterpreter.PrepareNative()` before its first explicit
-entry. With `PreferedCppCompile`, it compiles or loads matching C++ before creating
-the window, retaining the interpreter on failure. Existing managed window state
-is not migrated between backends after construction. Generic live compilation
-still uses the guarded background-promotion path.
-
 Hosts can supply `CppGenerator::Options::NativeLifetimePolicy` and
 `NativeLifetimeHeader` for generated native subclasses. Such payloads use the
 host's allocation, destruction and deletion observation independently of the
 stable graph header. Flax uses `VoidScriptHost::NativeLifetime`, including window
 close/resource release before object deletion.
+
+### Native binding lifetime hooks
+
+Use `--lifetime-hook CppBase=Host::Policy --lifetime-header Path/Policy.h`
+when generating bindings. The hook matches the exact C++ type or its nearest
+reflected base, including bases in included headers. Different policies on
+equally near bases are a generator error. An unmatched type uses the global
+`--lifetime-policy` when supplied, or ordinary C++ lifetime code.
+
+The selected `Policy<T>` supplies `Construct(args...)`, `Destroy(T*)`,
+`Observe(T*, context, callback)` and `Unobserve(token)`. Optional
+`ConstructAt(void*, args...)` and `DestroyAt(T*)` hooks operate on
+caller-owned storage. The generator keeps those placement operations separate
+from allocation and deletion.
+
+Flax header imports and the host binding script select
+`VoidScriptHost::NativeLifetime` for `Object` and its subclasses. Automatic generation of Flax-managed Script classes and C# exports is currently disabled.
+
+## Final linked builds
+
+`CppGenerator::Options::FinalCompile` requests fully selected, ahead-of-time linked output. It rejects deferred bodies, borrowed JIT globals and the loadable-module ABI. The full lowering/validation stage must have completed first. `CompileCpp(true)` uses this mode. This output is built by the target C++ toolchain, not compiled at runtime. The editor cooking hook stages a static module registry for the non-editor build; see [cooking](Cooking). See [C++ optimization](Cpp-Optimization).
+

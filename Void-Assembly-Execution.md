@@ -8,7 +8,7 @@ Pure node placements use link expansion. Implicit non-pure placements jump to th
 
 ## Labels and node instances
 
-Labels use letters, digits and underscore; the first character cannot be a digit. They identify execution entries and are not ordinary values. `jump r2;` does not mean jump to the address in a register. Call resolves a declared node/ASM/event target; it does not call an arbitrary register.
+Labels use letters, digits and underscore; the first character cannot be a digit. They identify execution entries and are not ordinary values. `jump r2;` does not mean jump to the address in a register. Call resolves a declared node/ASM/event target; it does not call an arbitrary register. Lowering writes the declaration's qualified name directly. A callee cache or native binding entry cannot make an undeclared name valid when a source symbol catalogue is supplied.
 
 Registers belong to a node instance. A declared call has its own instance register ownership; an inlined/linked body shares its parent's registers. Recursive source calls and recursive link expansion are invalid.
 

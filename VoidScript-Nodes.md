@@ -37,6 +37,12 @@ The `pure` modifier marks a function as pure:
 - **node** — normal function
 - **asm** — Void Assembly core node
 
+## Node instance scope
+
+A named placement (`node cell = Block(...)`) belongs to its enclosing callback or node-body scope. Disjoint callback scopes may reuse the same name: each `cell.value` or `cell.then` resolves to the instance visible in that scope. An instance declared in an outer scope remains visible in nested callbacks; names from sibling or completed inner scopes do not leak outward.
+
+Duplicate instance names in the same scope, or redeclarations overlapping an enclosing instance name, remain errors. This check is separate from execution-order validation: a visible node must still execute before an impure output is read.
+
 ## Recursive Functions
 
 Recursive functions are not allowed.

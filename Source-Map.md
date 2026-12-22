@@ -2,26 +2,24 @@
 
 This describes the current implementation, not a guarantee that its behavior matches the language design. Paths are relative to the repository root. Header/implementation pairs share one row where they implement the same responsibility. Generated catalogues and test fixtures are grouped rather than described as handwritten compiler logic.
 
-## Start here for the exec-flow review
+## Reading routes
 
-Read these in order:
+For parsing and editing, start at `Core/Text/Tokenizer.h`, then `Source.h/.cpp`,
+`Graph/Containers.h` and `Text/SourceModel.h/.cpp`. The Parser*.cpp units own
+layout/token access, attributes, fields, declarations and scope parsing. SourceModel edits declarations;
+it is not the compiler's semantic model.
 
-1. `Source/VoidScript/Core/Graph/Containers.h`: declaration kinds, pins and execution classification.
-2. `Source/VoidScript/Core/Graph/NodeInstance.h/.cpp`: instances, argument/pin bindings, links and declaration rebuilding.
-3. `Source/VoidScript/Core/Graph/Lookup.h/.cpp`: resolve names, types and overloads against declarations.
-4. `Source/VoidScript/Core/Graph/Lowering.h/.cpp`: compile entry points, module construction and function lowering.
-5. `Source/VoidScript/Core/Graph/FlowLowering.inc`: parse high-level body scopes and turn exec connections into assembly labels/transfers.
-6. `Source/VoidScript/Core/ASM/Program.h`: the representation produced by lowering.
-7. `Source/VoidScript/Core/ASM/Validator.h/.cpp`: typed instruction checks after lowering.
-8. `Source/VoidScript/Core/Runtime/Interpreter.cpp` and `Graph/CppGenerator.cpp`: the two consumers of that assembly.
+For compilation, follow `Graph/Lookup`, `TemplateExpander`, `Lowering` and
+`NodeLowering`, `ExpressionLowering` and the Flow*.cpp units, then `ASM/Program`,
+`Validator` and `Optimizer`. `FlowValidation.cpp` checks authored connections and producer availability
+before emission. Declaration validation rejects non-pure macros without explicit
+exec inputs/outputs; classification alone is not a validity check.
 
-### Known incorrect behavior to inspect
+For execution, start with `Runtime/ModuleInstance`, `CallBindings` and
+`Interpreter`. For native output, follow `Graph/CppGenerator` and the Cpp*.cpp emission units, then
+`Host/NativeCompilation`. `Host/VEInterpreter` orchestrates these
+backends; it is not the instruction interpreter.
 
-- `Containers.h`, `GetExecutionKind()`: currently classifies any non-pure declaration without exec pins as implicit. It does not exclude macros. This conflicts with the clarified rule that macros do not receive implicit exec pins or automatic chaining.
-- `FlowAccessValidation.inc`: validates the authored control graph, pin access and producer availability before lowering. Invalid implicit continuation is rejected.
-- `FlowLowering.inc`: only implicit function outputs attach the next statement. Explicit callbacks no longer invent a merge after Branch.
-- `Validation/Language.VoidScript`, `LibraryCases.Conditional`: places subsequent work on each authored branch output.
-- Asset snapshot and UI examples still contain old continuation-dependent source. A previous successful compilation is not proof that those connections are valid.
 ## Representations and boundaries
 
 | Representation | Main files | What it contains |
@@ -56,7 +54,7 @@ Directory: `Source/VoidScript/Core/Text/`.
 |---|---|
 | `Tokenizer.h` | Split text into tokens while retaining whitespace, comments, positions and line endings. |
 | `Source.h` | Source document, lines and stable declaration-anchor interfaces. |
-| `Source.cpp` | Source parser: namespaces, imports, attributes/tags, containers, fields, signatures, body ownership and source reconstruction. High-level body execution is resolved later. |
+| `Source.cpp` | Public parsing/anchor rebuild facade; Parser*.cpp contains the parsing implementation. |
 | `TypeFormatParser.h` | Parse complete type spellings, including template arguments, arrays, dimensions and synthetic groups. |
 | `SourceImports.h` | Resolve/load source includes through host-provided file callbacks and retain dependency/file identity. |
 | `SourceModel.h/.cpp` | Shared source-tree edits: create/add declarations, modify members/initializers and format field-array initializers while preserving surrounding source. |
@@ -65,6 +63,12 @@ Directory: `Source/VoidScript/Core/Text/`.
 | `SourceDiagnostics.h` | Translate declaration-relative positions and diagnostic text into original source-file locations. |
 
 Formatting distinction: `Source::Generate()` preserves parsed layout. It does not prettify raw handwritten bodies. The existing explicit formatting options primarily cover array initializers.
+
+Parser state is private to `Text/Internal/SourceParser.h`. `ParserTokens.cpp`
+owns source slices/token positions; `ParserAttributes.cpp` attributes;
+`ParserFields.cpp` fields/properties/parameters; `ParserDeclarations.cpp` declaration
+classification; `ParserContainers.cpp` members/headers; `ParserScopes.cpp` file/body
+scope checks. Their public API remains Source and SourceModel.
 
 ## Declarations, resolution and compile-time expansion
 
@@ -99,20 +103,44 @@ Directory: `Source/VoidScript/Core/Graph/`.
 |---|---|
 | `InitializerValidation.h` | Check declaration initializer types after resolution, recurse into aggregate members and reject incompatible literals or out-of-range values before backend generation. |
 | `Lowering.h` | `NodeLowerer` entry points, lowered module/container records, error-position records and compilation scheduler interface. |
-| `Lowering.cpp` | Main lowering implementation: bind typed calls, expressions, locals/slots, native callbacks and value operations; build modules; schedule independent function lowering; validate/optimize results. |
-| `FlowAccessValidation.inc` | Validate input/output access, exec reachability and producer dominance on the authored graph before emission. |
-| `FlowLowering.inc` | High-level body scope parser and exec expansion: entries, callbacks, macro placements, gotos, returns, local environments and assembly transfers. Included by `Lowering.cpp`. Named function exec pins and explicit callbacks are resolved here. |
+| `Lowering.cpp` | Public function-lowering entry points, validation/optimization and the per-function cache scope. |
+| `FunctionCompilation.cpp` | Prepare callable signatures, compile individual debug/optimized bodies, build a reachable function unit and fingerprint source/dependencies for live native reuse. |
 | `CppGenerator.h` | Backend options/results, selected roots, native binding resolver and optional host lifetime policy. |
-| `CppGenerator.cpp` | Emit C++ from the resolved/lowered module: dependency retention, names/types, records, expressions, calls, functions and generated runtime support. Does not reconstruct the authored visual graph. |
-| `CppTemplates.inc` | C++ template/specialization naming and emission helpers. |
-| `CppGraphLifecycle.inc` | Generated graph wrapper constructors, copies, destruction and ownership behavior. |
-| `CppMemory.inc` | Emit memory addressing, typed ranges, allocation, copy/fill and conversion operations. |
-| `CppStructuredFlow.inc` | Use assembly control-flow analysis to emit structured C++ branches/loops when proven safe; otherwise retain explicit control flow. |
-| `CppEventDispatch.inc` | Generated event/interface invocation and dispatch support. Included through the reflection implementation. |
-| `CppReflection.inc` | Emit runtime type, field, node, attribute and vtable descriptors and callable reflection helpers. |
-| `CppNativeModule.inc` | Emit the loadable native module ABI: create/release, supported host invocations, state enumeration and memory binding. |
+| `CppGenerator.cpp` | Public C++ generation entry point; delegates to private backend state and emission units. |
 
-All `Cpp*.inc` fragments are owned by `CppGenerator.cpp`, directly or through another fragment.
+The C++ backend uses `Internal/CppBackend.h` for private state and method contracts.
+Its real implementation units are:
+
+| Unit | Responsibility |
+| --- | --- |
+| CppModule.cpp | Module selection, validation and final output assembly |
+| CppSupport.cpp, CppTypes.cpp | Shared names/scalar helpers and target type/signature emission |
+| CppAnalysis.cpp | Register/value-state analysis |
+| CppStorage.cpp | Conservative straight-line checked receiver payload reuse for generated C++ |
+| CppOperands.cpp, CppInstructions.cpp | Operand expressions, calls and instruction bodies |
+| CppMemory.cpp, CppControlFlow.cpp | Typed memory operations and proven structured branches/loops |
+| CppRecords.cpp, CppGraphLifecycle.cpp | Records, defaults and graph lifetime code |
+| CppTemplates.cpp | Concrete/specialized template spelling and output |
+| CppReflection.cpp | Type, field, event and callable metadata |
+| CppNativeModule.cpp | Loadable native-module ABI |
+
+Function lowering uses `Internal/LoweringBuilder.h` for per-function state:
+
+| Unit | Responsibility |
+| --- | --- |
+| NodeLowering.cpp | Build a function body and emit common instructions |
+| ModuleLowering.cpp | Discover declarations, schedule functions and assemble the lowered module |
+| SlotBinding.cpp, OperandBinding.cpp | Function storage and final typed operand references |
+| AssemblyParsing.cpp | Read/check authored ASM bodies |
+| ExpressionLowering.cpp, CallInlining.cpp | Source values/calls and bound call inlining |
+| FlowSyntax.cpp, FlowValidation.cpp | Authored scopes and connection/access validation |
+| FlowExpansion.cpp, FlowCalls.cpp, MacroLowering.cpp | Continuations, calls/callbacks and macro/ASM expansion |
+| RegisterAllocation.cpp | Assign concrete registers to lowered slots |
+| AssemblyWriter.cpp | Structured assembly/module display |
+| LoweringSupport.cpp | Shared diagnostic provenance and naming helpers |
+
+These replace the old FlowLowering/FlowAccessValidation and Cpp*.inc implementation
+fragments. Remaining template-expansion .inc files still belong to TemplateExpander.
 
 ## Void Assembly
 
@@ -125,7 +153,9 @@ Directory: `Source/VoidScript/Core/ASM/`.
 | `Program.h` | Typed assembly function representation: parameters, registers/slots, call targets, callbacks, labels, exec entries/outputs and source origins. |
 | `Preprocessor.h` | Expand assembly preprocessing such as `#for`, `#coppy` and `#end` before final validation/optimization. |
 | `Validator.h/.cpp` | Resolve/classify instruction operands and enforce the ISA's counts, types, writable operands, register/address/range constraints and callable/label restrictions. |
+| `RegisterCopies.cpp` | VASM register alias propagation and dead-copy removal with explicit private-bank rules. |
 | `Optimizer.h/.cpp` | Concrete assembly optimization: links, jumps, dead code, constants, register propagation and related simplifications. |
+| `Register.h` | Shared register spelling/range parsing; semantic validators retain canonical-name diagnostics. |
 | `AssemblyIndex.h` | Pass-local name-to-index lookup for labels/assembly names. |
 | `ControlFlow.h` | Analyze lowered assembly blocks, transfers and reachability for optimization and structured C++ generation. It does not validate authored high-level graph connections. |
 | `MemoryLayout.h` | Compute resolved sizes, alignments, member offsets and managed/trivial-storage characteristics. Shared by interpreter, validation and generation. |
@@ -150,7 +180,7 @@ Directory: `Source/VoidScript/Core/Runtime/`.
 
 | File | Responsibility |
 |---|---|
-| `Interpreter.h/.cpp` | Execute one bound assembly program: registers, instructions, jumps/links/returns, calls, memory operations and execution diagnostics. Does not parse source files. |
+| `Interpreter.h/.cpp` | Public VM contract, invocation/lifecycle facade and diagnostics; instruction work is separated below. |
 | `ModuleInstance.h/.cpp` | Own a lowered module's globals, graph instances, methods and state; bind/invoke functions; connect the interpreter to metadata, lifecycle and native calls. |
 | `ModuleNativeObjects.inc` | Interpreter-side reflected native subclass construction, receiver adjustment, host deletion observation and callback/native-object handling. Included by `ModuleInstance.cpp`. |
 | `CallBindings.h/.cpp` | Bind assembly/native callees, parameter passing, references/results and call execution contracts. |
@@ -172,6 +202,14 @@ Directory: `Source/VoidScript/Core/Runtime/`.
 | `CompiledCallbacks.h` | Module-owned compiled delegate targets, receiver control pins and revocation before module unload. |
 | `Generated/RuntimeReflection.*` | Generated native reflection catalogue and VoidScript declarations for runtime services. Modify the service/generator inputs rather than treating these as handwritten logic. |
 
+Interpreter state is private to `Runtime/Internal/InterpreterState.h`.
+`InterpreterBinding.cpp` resolves operands and links programs;
+`InterpreterStorage.cpp` binds cells and initializes/releases locals;
+`InterpreterMemory.cpp` handles typed addresses, reads/writes and spans;
+`InterpreterCalls.cpp` bridges calls and arguments; `InterpreterExecution.cpp`
+executes arithmetic/control flow. `InterpreterValues.cpp` owns scalar/literal
+conversion, with declarations in Internal/InterpreterValues.h.
+
 ## Project configuration and Flax runtime host
 
 Core project settings are under `Source/VoidScript/Core/Project/`; the rest are under `Source/VoidScript/Host/`.
@@ -191,7 +229,6 @@ Core project settings are under `Source/VoidScript/Core/Project/`; the rest are 
 | `Host/ScreenHost.h/.cpp` | Small reflected screen/keyboard/drawing boundary used by the script examples. |
 | `Host/VoidScriptScreenScript.h/.cpp` | Screen-oriented sample host wiring script updates/draw calls into Flax. Generic entry/runtime work belongs to `VEInterpreter`. |
 | `Host/ContentFiles/VEContentFileProxy.h/.cpp` | Native content-file registration, type tags, templates, create/open callbacks and file/snapshot checks. |
-| `UI/EditorWindowBridge.h/.cpp` | Native dock-window model and bridge API; C# supplies the actual Flax editor docking shell. |
 | `VoidScriptPlugin.h/.cpp` | Runtime plugin metadata and startup/shutdown entry points. |
 
 ## Editor integration
@@ -203,14 +240,10 @@ Directory: `Source/VoidScriptEditor/`, except where shown otherwise.
 | `VoidScriptEditorPlugin.h/.cpp` | Native editor plugin metadata and initialization/deinitialization entry points. |
 | `VoidScriptProject.cs` | Load/create the active `.VoidProject` document from the project folder and expose its source-backed settings library. |
 | `VEInterpreterEditor.cs` | Custom inspector and commands for the interpreter script, including compile/source/native controls. |
-| `UIWindowRunner.cs` | Editor-side management of script-driven window execution. |
-| `EditorDockHost.cs` | Flax C# dockable-window shell forwarding drawing/input/update to the native bridge. |
 | `AssetProxys/VoidScriptProxy.cs` | Content-browser integration for VoidScript source and managed content-plugin registration/lifetime. |
 | `AssetProxys/NativeContentProxy.cs` | Generic C# content-proxy adapter for registrations supplied by the native content API. |
-| `AssetProxys/UIBlueprintProxy.cs` | Dedicated `.VEUIBlueprint` item/proxy and creation-menu entry. |
-| `AssetProxys/UIAssetHost.cs` | Open a UI blueprint in its designer program, configure source paths, execute its entry and own/stop the editor runtime. |
-| `AssetProxys/VoidScript.h` | Older example JSON-asset data declaration with sample fields. Not the core source AST or `.VEUIBlueprint` document model. |
-| `Tests/*.cs` | Opt-in host smoke/benchmark harnesses for native execution, windows, docking, UI assets, content proxies and templates. They should run only when explicitly selected. |
+| `AssetProxys/VoidScript.h` | Older example JSON-asset data declaration with sample fields. Not the core source AST. |
+| `Tests/*.cs` | Opt-in host smoke/benchmark harnesses for native execution, content proxies and templates. They should run only when explicitly selected. |
 
 ## Text editor and IntelliSense
 
@@ -224,7 +257,8 @@ Directory: `Source/VoidScriptEditor/VoidScriptTextEditor/`.
 | `Intelisence/CodeScopeHighlight.cs` | Scope-sensitive semantic coloring of declarations, fields, locals, parameters and labels. |
 | `Intelisence/CodeParameterHints.cs` | Callable signature/parameter hint selection and presentation data. |
 | `Intelisence/CodeDiagnostic.cs` | Managed diagnostic records and Visual Studio-format location/message handling. |
-| `Intelisence/CodeCompiler.cs` | Debounced/background editor compilation, result revisions and diagnostic/symbol publication. |
+| `Intelisence/CodeCompiler.cs` | Compile an immutable source snapshot and cancel queued jobs on disposal; window state and result publication belong to VoidScriptCodeWindow. |
+| `Intelisence/EditorBackgroundWork.cs` | Own background snapshot jobs. Tab close cancels queued work; plugin teardown drains native calls before unload. |
 | `Intelisence/CompilerTargetInfo.cs` | Flax/compiler target context exposed to editor tooling. |
 | `FlaxUIBs/CodeTextBox.cs` | Main editable control: keyboard/input, caret, selection, editing and completion coordination. |
 | `FlaxUIBs/CodeTextBox.View.cs` | Text rendering, visible-region culling, layout and view/zoom behavior. |
@@ -281,6 +315,7 @@ Directory: `Source/VoidScriptEditor/LLMLink/`.
 | `Source/VEReflectBuildContext.Build.cs` | Capture native build arguments/defines/includes from Flax.Build for project/reflection configuration. |
 | `Source/VoidScriptTarget.Build.cs`, `VoidScriptEditorTarget.Build.cs` | Runtime/editor build targets. |
 | `Source/*.Gen.h/.cpp/.cs`, `Cache/Intermediate/*` | Flax-generated scripting/binding output. Do not treat these as the handwritten implementation. |
+| `Tools/BuildCore.cmd` | Discover standalone core sources, build/cache one static library and track source/header changes, additions and removals. Standalone clients link it instead of copying source lists. |
 | `Tools/BuildVEReflect.cmd` | Build the native reflection tool. |
 | `Tools/GenerateRuntimeReflection.cmd` | Generate runtime reflection service bindings. |
 | `Tools/ProjectCompiler.h` | Shared project/compiler-context support used by native tooling. |
@@ -290,13 +325,13 @@ Directory: `Source/VoidScriptEditor/LLMLink/`.
 | Location | Responsibility |
 |---|---|
 | `Content/Standard/Standard.VoidScript` | Authored standard types, nodes, flow declarations and Array implementation. Branch/Sequence definitions are here. |
-| `Content/Standard/ScriptableAsset.VoidScript` | Script-side asset/snapshot support using runtime reflection. |
-| `Content/VE_UILayer/` | Authored UI records, slots, panels, controls, brushes and retained runtime. |
-| `Content/Editor/UI/` | UI designer scripts, model/document operations and template assets. |
-| `Validation/Language.VoidScript` | Broad language examples and behavioral cases. Some existing flow expectations are known to be wrong; see the review notes above. |
+| `Content/Serialization/ScriptableAsset.VoidScript` | Script-side asset/snapshot support using runtime reflection. |
+| `Validation/Language.VoidScript` | Broad language examples and behavioral cases. Expected results are shared by interpreter/C++ runners; see Validation for the current legacy macro fixture limitation. |
 | `Validation/Runner.cpp`, `Cases.h`, `NativeChecks.inl` | Run/check language behavior in the interpreter and generated C++. |
 | `Validation/Invalid/`, `InvalidCases.h` | Invalid source fixtures and their expected rejection phase/message. |
-| `Validation/UIRuntime/` | UI, designer, asset, callback/lifetime and performance fixtures. Headless rendering stubs do not prove GPU behavior. |
+| `Validation/CompiledCallbacks.cpp` | Generic compiled callback revocation and host-owned graph payload lifetime. |
 | `Validation/Run*.cmd` | Reproducible validation entry points. |
 | `Cache/` | Disposable compiler/build/test output and local helper scripts; not the source of truth. |
 | `wiki/` | Language/design/implementation documentation. Treat disagreements with source/tests as review issues rather than assuming either side is automatically correct. |
+
+`Host/NativeHeaderImports.cpp` resolves a native include through VE_Reflect, builds its cached bridge and retains its registry with the importing source. `Host/NativeCompilation.cpp` provides the shared compiler/cache and library loading implementation.

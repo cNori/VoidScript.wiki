@@ -11,16 +11,16 @@ All registered types use `.VoidAsset`. Their payload remains the [anonymous Void
 #include "Engine/Platform/File.h"
 
 // Keep this pointer in your editor/plugin owner.
-auto* brushProxy = ScriptingObject::NewObject<VEContentFileProxy>();
-if (!brushProxy->Register(TEXT("UI.ScriptableBrush"), TEXT("Brush"), TEXT("NewBrush")))
+auto* settingsProxy = ScriptingObject::NewObject<VEContentFileProxy>();
+if (!settingsProxy->Register(TEXT("Example.Settings"), TEXT("Settings"), TEXT("NewSettings")))
 {
-    // Inspect brushProxy->GetLastError().
-    brushProxy->DeleteObject();
+    // Inspect settingsProxy->GetLastError().
+    settingsProxy->DeleteObject();
     return;
 }
-brushProxy->OpenRequested.Bind([](const String& path)
+settingsProxy->OpenRequested.Bind([](const String& path)
 {
-    // Load the asset and show your native or dockable brush editor here.
+    // Load the asset and show your native or custom asset editor here.
 });
 ```
 
@@ -29,13 +29,13 @@ To enable creation, provide a saved template or bind `CreateRequested`:
 ```cpp
 Array<byte> snapshot;
 if (!File::ReadAllBytes(defaultSnapshotPath, snapshot))
-    brushProxy->SetDefaultSnapshot(snapshot);
+    settingsProxy->SetDefaultSnapshot(snapshot);
 
 // Alternatively, bind CreateRequested to write the initial snapshot.
-// brushProxy->CreateRequested.Bind([](const String& path) { ... });
+// settingsProxy->CreateRequested.Bind([](const String& path) { ... });
 
 // Show the normal Flax create/rename flow in the current content folder.
-brushProxy->BeginCreate();
+settingsProxy->BeginCreate();
 ```
 
 The template must parse and have the registered Tag. Both text and binary snapshots are accepted. A rejected replacement preserves the previous template. An empty template clears it. A custom CreateRequested callback takes precedence over the template and must finish writing a matching record before returning.
@@ -47,9 +47,9 @@ CreateFile rejects existing paths; default template writes use exclusive CreateN
 Registration, file actions and callbacks run on the editor thread. The caller retains the VEContentFileProxy object and unregisters it before its owner unloads:
 
 ```cpp
-brushProxy->Unregister();
-brushProxy->DeleteObject();
-brushProxy = nullptr;
+settingsProxy->Unregister();
+settingsProxy->DeleteObject();
+settingsProxy = nullptr;
 ```
 
 Destruction also unregisters. Tags are unique, and registration handles are never reused. Removing one handler leaves other types registered and never deletes content files. Unknown or invalid `.VoidAsset` files still have browser items; Open reports that a handler or valid record is missing.

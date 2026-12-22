@@ -7,7 +7,7 @@ graph templates retain their current shared class storage and lifecycle rules.
 ```voidscript
 blueprint Storage<T Element>
 {
-    MemoryAddress Data;
+    pointer Data;
     ulong Size;
     node Make() { }
 }
@@ -28,7 +28,7 @@ Its members are inserted into the receiving graph, equivalent to:
 graph Test
 {
 public:
-    MemoryAddress Storage_Init_Data_Buffer;
+    pointer Storage_Init_Data_Buffer;
     ulong Storage_Init_Size_Buffer;
     node Storage_Init_Make_Buffer() { }
 }
@@ -42,6 +42,15 @@ with `&`. A declaration with an initializer is invalid:
 ```voidscript
 Storage<Init> Buffer = defaultValue; // error: blueprint expansions have no initializer
 ```
+
+## Transparent aliases
+
+An empty, non-templated blueprint with exactly one base is a transparent type
+alias, for example `blueprint Vector2 : Float2 {}` or `blueprint Real : float {}`.
+It can be used in fields and parameter types and forwards member lookup to the
+underlying type. It introduces no wrapper, storage, lifecycle or distinct runtime
+type identity. Cyclic aliases do not resolve. Blueprints containing members retain
+the injection behavior described above.
 
 ## Blueprint bases and native C++ subclasses
 

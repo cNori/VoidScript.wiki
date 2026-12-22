@@ -7,36 +7,35 @@
   - [Blueprints](VoidScript-Blueprints)
   - [Namespaces and imports](VoidScript-Namespaces)
   - [Attributes](VoidScript-Attributes)
+  - [Unions and properties](VoidScript-Unions-and-Properties)
   - [Standard library](VoidScript-Standard-Library)
 - **Void Assembly**
   - [Language](Void-Assembly)
-  - [Instructions](Void-Assembly-Instructions)
+  - [Instruction reference](Void-Assembly-Instructions)
   - [Execution and preprocessing](Void-Assembly-Execution)
   - [Memory operations](Void-Assembly-Memory)
 - **Compiler and runtime**
   - [Pipeline](Compiler)
   - [Source file map](Source-Map)
   - [C++ generation](Cpp-Generation)
+  - [C++ optimization](Cpp-Optimization)
   - [Runtime layout](Runtime-Layout)
+  - [Function JIT](Function-JIT)
+  - [Cooking](Cooking)
+  - [Chip programs](Chip-Programs)
   - [Project settings](Projects)
-- **Tools and Flax**
+- **Integration and tools**
   - [Native reflection](Native-Reflection)
   - [Reflection API](Native-Reflection-API)
   - [Source tools](Source-Tools)
   - [LLMLink](LLMLink)
   - [Flax integration](Flax-Integration)
   - [Source editor](Source-Editor)
-  - [Editor tests](Source-Editor-Tests)
-  - [Windows and UI](UI)
-  - [Graph brushes](UI-Brushes)
-  - [VoidScript UI designer](VoidScript-UI-Designer)
+  - [Editor checks](Source-Editor-Tests)
   - [Scriptable assets](Scriptable-Assets)
   - [Native content files](Native-Content-Proxy)
   - [Tetris](Examples-Tetris)
+- [UI status](UI)
+- **Contributing**
+  - [Development](Development)
   - [Language validation](Validation)
-
-- [Union storage and typed properties](VoidScript-Unions-and-Properties)
-
-* [Retained UI runtime](UI-Runtime)
-
-  - [Core widgets and panels](UI-Widgets)

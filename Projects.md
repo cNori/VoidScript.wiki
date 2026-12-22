@@ -13,7 +13,7 @@ library VoidProjectInfo
     const ulong Info = 0; // 0 library, 1 standalone executable
 
     const char16[,] SourceFolders = [u"Content", u"Plugins/VoidScript/Content/Standard"];
-    const char16[,] VEReflectSourceFolders;
+    const char16[,] VEReflectSourceFolders = [u""];
     const char[] VEReflectGlobalNamespaceOverwrite = u8"FlaxEngine";
 
     const bool Enabled = true;
@@ -26,7 +26,7 @@ library VoidProjectInfo
     const char16[] OutputCasheFolder = u"Cache/VoidScript";
 
     const char[,] Defines = ["PLATFORM_WINDOWS", "WINVER 0x0A00"];
-    const char[,] CompilerArguments;
+    const char[,] CompilerArguments = [""];
 }
 ```
 
@@ -47,7 +47,7 @@ The native reflection tool discovers the nearest descriptor or accepts --project
 | SourceFolders | Source dependency discovery; explicit file imports can narrow the source set |
 | Enabled | Allow runtime execution; false means configured C++ output only |
 | JustInTimeCompile | Schedule saved-edit compile jobs while execution is enabled |
-| PreferedCppCompile | Prefer matching cached native code and build cold native modules in the background |
+| PreferedCppCompile | Prefer current compiled function units; use the interpreter while an edited function is rebuilding |
 | CppOutputFolder | Emitted C++ and response files |
 | VASMOutputFolder | Typed lowered assembly snapshots |
 | ReflectOutputFolder | Native reflection/binding outputs |
@@ -88,3 +88,13 @@ Compatible scalar/plain state can transfer across a successful replacement. Mana
 Only supported const primitive/array settings are accepted. Type, Version and Info require explicit constant initializers. Unknown/duplicate settings, functions, mutable fields, extra containers, unsupported versions and invalid kinds are rejected. Optional uninitialized fields retain defaults.
 
 Use [source tools](Source-Tools) to read/write the descriptor. Array formatting can preserve layout, adapt to elements per line, or force one element per line. Build capture uses the last mode for Defines and CompilerArguments.
+
+## Generate the project file explicitly
+
+Use **Tools > VoidScript: Generate Project File**. It creates `<projectname>Project.VoidProject` beside the active project's `.flaxproj` and opens it in the source editor. For FDOS the path is `Globals.ProjectFolder/FDOSProject.VoidProject`.
+
+The command uses the same VESourceDocument/source-reflection settings builder as startup loading, then parses and validates the generated VoidScript before activation. It never writes JSON settings or overwrites an existing descriptor. If a valid file already exists it loads and opens that file; if an existing file is invalid, generation reports the load error and leaves its contents intact.
+
+Cooked builds use the final-compilation path described in [Cooking](Cooking); runtime chip programs use the separate restricted VM described in [Chip programs](Chip-Programs).
+
+Default construction fills each SourceBuilder field's initializer before building/parsing the library. Empty character tables use a string row (`[""]`, or `[u""]` for UTF-16), whose NUL terminator provides a known extent. `[,] = []` and `[,] = [[]]` remain invalid inferred-size initializers. The settings reader treats an empty string row as no option/path/macro, rather than producing a blank compiler definition.

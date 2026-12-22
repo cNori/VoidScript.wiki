@@ -36,9 +36,9 @@ Diagnostics preserve the original file/line/column through expansion and lowerin
 | Token/source tree | Source/VoidScript/Core/Text |
 | Declaration/type lookup | Source/VoidScript/Core/Graph/Lookup.cpp, Core/TypeInfo.h |
 | Templates/blueprints | TemplateExpander.h, NamedBlueprintExpander.inc, BlueprintBaseExpander.inc |
-| High-level and exec lowering | Lowering.cpp, FlowLowering.inc |
+| High-level and exec lowering | Lowering.cpp, NodeLowering.cpp, ModuleLowering.cpp, Flow*.cpp |
 | ISA validation/optimization | Source/VoidScript/Core/ASM |
-| C++ emission | CppGenerator.cpp and its focused include files |
+| C++ emission | CppGenerator.cpp and the Cpp*.cpp emission units |
 | Interpreter/runtime storage | Source/VoidScript/Core/Runtime |
 | Flax scheduling/native compilation | Source/VoidScript/Host |
 

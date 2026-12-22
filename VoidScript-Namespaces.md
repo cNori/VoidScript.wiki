@@ -38,8 +38,7 @@ global and imported names. Ambiguous imports require qualification.
 Parsing/generation preserves directive text, comments and line endings. Combined
 compilation snapshots keep each file's lexical namespace/import metadata, so
 file-scoped directives never leak into another file. Reflected C++ declarations
-are emitted in namespace blocks. Existing Namespace/Using attributes are accepted
-by the transitional reader; new source and generators use directives.
+are emitted in namespace blocks. Namespace and import lookup uses only namespace/using directives.
 
 Native generation accepts an explicit SourceFiles/include list plus
 CPPGlobalDefaultNamespaceOverride. Only C++ declarations in the global namespace
@@ -52,3 +51,33 @@ ThirdParty.Sample. Original C++ signatures remain the native link identity.
 `#include "path.VoidScript"` loads source, preserving each file's source positions and lexical namespace/import context. Resolve beside the importing file first, then through configured source folders and the project root. Transitive files load once, including duplicate/cyclic references.
 
 With explicit imports, unrelated files in source folders are excluded from that compilation. Files without imports retain folder-based source selection for compatibility. Using changes name lookup; it does not load a source file by itself.
+
+### C and C++ includes
+
+```voidscript
+#include "Shared.VoidScript"
+#include "Native/Types.h"
+#include <ThirdParty/Library.hpp>
+```
+
+A quoted `.VoidScript` path imports language source. Other quoted paths and angle
+includes are native headers. Quoted paths search beside the importing file first;
+angle includes skip that location. Native lookup also searches the project's
+native include directories and captured compiler `-I`/`/I` arguments.
+
+The Flax host runs the native VE_Reflect tool for each resolved C/C++ header,
+using VoidProjectInfo compiler options, definitions and namespace mapping. It
+then compiles and loads a native reflection bridge, exposes the generated
+readonly declarations, and links calls through their reflected signatures.
+C linkage blocks are traversed. Header declarations still need their actual
+implementations or libraries; CppLibraries/CppLinkArguments supply those inputs.
+
+Repeated includes are resolved once per compilation. Reflection outputs and
+bridge binaries live below `OutputCasheFolder/VE_Reflect/Includes`; the tool and
+native compiler validate their dependency caches. A source snapshot retains its
+loaded bridges while its interpreter instances use them. Failures are reported
+at the include directive with the reflection/compiler diagnostic attached.
+
+The core loader delegates native generation to its host; it never parses C/C++
+text as VoidScript. Runtime bridge compilation currently uses the existing
+Windows/Clang native compilation host.

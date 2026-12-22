@@ -4,7 +4,7 @@ The ISA is fixed. Parser, resolver and generators must use these contracts; lowe
 
 ## Operand forms
 reg* = r0..99 <br>
-valuetype* = literal scalar or enum value, MemoryAddress, or register<br>
+valuetype* = literal scalar or enum value, pointer, or register<br>
 typed range* = `Type[count] | Type[first..last]`
 
 | Op | Arg1 | Arg2 | Arg3 | Arg4 | Description |

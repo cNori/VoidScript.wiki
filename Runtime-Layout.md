@@ -32,3 +32,13 @@ Array node tests exercise both VM modes and both generated C++ modes. The native
 ## Lifetime boundaries
 
 Type descriptors and executable cleanup callbacks belong to their module and must outlive borrowed objects. Managed native state is not transferred across DLL unload by this change; incompatible hot reload requires a reload. Native subclasses whose physical base layout differs from a script payload continue through the existing native bridge; they are not silently reinterpreted as matching layouts. Reference counting is not an atomic cross-thread ownership protocol.
+
+## Destruction during an active call
+
+The interpreter's `this` operand borrows the caller's actual graph wrapper. Nested calls receive that same wrapper address. After `Destroy` releases the receiver and `Make` installs a new instance, the caller and every still-running parent invocation resolve fields from the replacement payload. The invocation does not add a graph reference just to keep executing.
+
+Final release still runs the user destructor and destroys payload fields immediately. Destructors can read their own payload while it is being finalized. The VM keeps only the retired graph descriptor and bound execution records until active calls return (or suspended execution is torn down); it does not postpone language-level destruction. Cleanup is reentrancy-safe because releasing VM locals can run other destructors.
+
+A retained alias keeps the original instance alive. Recreating one wrapper does not redirect that alias to the new instance. A self-destroying call can also return without recreating the graph; its caller then observes a null wrapper.
+
+`Validation/RunCppStorage.cmd` checks the same lifecycle in raw and optimized interpretation and in C++ with storage optimization disabled, enabled and final generation. It checks 34 recreations, 35 Make/Destroy pairs, destructor field reads/order, immediate invalidation, exact reference counts, retained aliases and a final active-call destruction without recreation. The formerly crashing interpreter path has also been run with AddressSanitizer on the module lifetime, instruction execution and memory-access implementation.

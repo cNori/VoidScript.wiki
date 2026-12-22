@@ -33,18 +33,18 @@ runtime Wildcard boxes. Explicit Wildcard arguments retain runtime Wildcard stor
 - `type[cA][cB]` is an array of arrays. Each inner array has its own length/storage.
 - These forms compose recursively. Legacy `Wildcard{...}` remains readable.
 - `const` before an aggregate makes the aggregate readonly.
-- `const_int`, `const_bool`, `const_char8`, `const_float`, etc. name the built-in
+- `const int`, `const bool`, `const char8`, `const float`, etc. name the built-in
   literal representations. This is separate from the readonly storage qualifier:
-  `const const_int[count]` is a readonly array of built-in integer literals.
+  `const int[count]` is a readonly array of built-in integer literals.
 
-- `const_char8` and `const_char16` use UTF-8/UTF-16 code units respectively.
+- `const char8` and `const char16` use UTF-8/UTF-16 code units respectively.
 ```voidscript
-const {const_char8[length] value}[count] Set = {"A","B","C","D"};
-const {const_int key,const_char8[length] value}[count] Pairs = [{0,"F"},{1,"4"}];
-const const_int[count] Numbers = [0,1,2,3,4];
-const const_int[rows][columns] Jagged = [[0,1],[0,1,2]];
-const const_int[x,y] Rect = [[0,1],[2,3]];
-const const_int[x,y,z] Cube = [[[0,1],[2,3]],[[4,5],[6,7]]];
+const {const char8[length] value}[count] Set = {"A","B","C","D"};
+const {const int key,const char8[length] value}[count] Pairs = [{0,"F"},{1,"4"}];
+const int[count] Numbers = [0,1,2,3,4];
+const int[rows][columns] Jagged = [[0,1],[0,1,2]];
+const int[x,y] Rect = [[0,1],[2,3]];
+const int[x,y,z] Cube = [[[0,1],[2,3]],[[4,5],[6,7]]];
 ```
 
 Extent identifiers on literal declarations are inferred from the initializer at
@@ -66,7 +66,7 @@ may use text literals; their inferred rectangular width includes the terminator
 and accommodates the longest text row. These syntax/literal checks do not replace
 symbol/type resolution for non-literal expressions.
 
-After type resolution, declaration initializers are checked against the destination type, including nested array/record elements and parameter defaults. A string cannot initialize a boolean through parentheses, an alias or a named value. Numeric literals must fit their destination; floating-point literals do not implicitly become integers. `null` is accepted for nullable graph/event/address storage, but a numeric literal is not a `MemoryAddress`. These checks validate supported initializer expressions; they do not add assignment operators or execute default expressions.
+After type resolution, declaration initializers are checked against the destination type, including nested array/record elements and parameter defaults. A string cannot initialize a boolean through parentheses, an alias or a named value. Numeric literals must fit their destination; floating-point literals do not implicitly become integers. `null` is accepted for nullable graph/event/address storage, but a numeric literal is not a `pointer`. These checks validate supported initializer expressions; they do not add assignment operators or execute default expressions.
 
 ## Template construction and base
 
@@ -96,7 +96,7 @@ selects the inherited node implementation with the current graph receiver. This 
 Local aggregate defaults are initialized per invocation, remain alive while an
 invocation is suspended, and release owned aggregate storage at completion/failure.
 
-The standard scalar wrappers use `struct int : const_int` (and equivalent forms
+The standard scalar wrappers use `struct int : const int` (and equivalent forms
 for other built-ins). Literal type reflection is distinct from the wrapper API
 and from the const qualifier on a field or parameter; both backends retain that
 same distinction.
